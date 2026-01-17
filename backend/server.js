@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const bodyParser = require('body-parser');
+const path = require('path');
 
 // Create Express app
 const app = express();
@@ -9,6 +10,14 @@ const app = express();
 // Middleware: enable CORS and JSON body parsing
 app.use(cors());
 app.use(bodyParser.json());
+
+// Serve static files from frontend directory
+app.use(express.static(path.join(__dirname, '../frontend')));
+
+// Serve index.html for root path
+app.get('/', (req, res) => {
+    res.sendFile(path.join(__dirname, '../frontend/index.html'));
+});
 
 // Basic health route
 app.get('/api/health', (req, res) => {

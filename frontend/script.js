@@ -39,9 +39,41 @@ async function login() {
             body: JSON.stringify({ name, pin })
         });
         const data = await res.json();
-        document.getElementById('message').textContent = data.message || '';
-        if (res.ok) { saveUser(data.user); window.location.href = 'dashboard.html'; }
+        if (res.ok) {
+            document.getElementById('message').textContent = data.message || '';
+            saveUser(data.user);
+            window.location.href = 'dashboard.html';
+        } else {
+            // Handle lockout (423) and normal auth errors
+            if (res.status === 423) {
+                // Show lockout modal only if justLocked flag is present (5th failure)
+                if (data.justLocked) {
+                    const lockUntilIST = data.lockedUntilIST || new Date(data.lockedUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+                    showLockoutModal(`Account frozen for 24 hours due to unauthorized access attempts.\nTry again after: ${lockUntilIST}`);
+                }
+                document.getElementById('message').textContent = data.message || '';
+            } else {
+                // Show attempts remaining if provided
+                const msg = data.message || '';
+                const suffix = data.attemptsRemaining != null ? ` (${data.attemptsRemaining} attempts left)` : '';
+                document.getElementById('message').textContent = msg + suffix;
+            }
+        }
     } catch (e) { console.error(e); }
+}
+
+// Lockout modal helpers
+function showLockoutModal(message) {
+    const modal = document.getElementById('lockoutModal');
+    const msgEl = document.getElementById('lockoutMessage');
+    if (modal && msgEl) {
+        msgEl.innerText = message;
+        modal.style.display = 'flex';
+    }
+}
+function closeLockoutModal() {
+    const modal = document.getElementById('lockoutModal');
+    if (modal) modal.style.display = 'none';
 }
 
 // Dashboard

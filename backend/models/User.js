@@ -5,6 +5,10 @@ const userSchema = new mongoose.Schema(
         name: { type: String, required: true, trim: true },
         pin: { type: String, required: true }, // For simplicity; in production hash this
         balance: { type: Number, required: true, default: 1000 },
+        // Account lockout fields
+        failedAttempts: { type: Number, default: 0 },
+        lockUntil: { type: Date },
+        lastFailedAttempt: { type: Date },
         // Stored IST timestamps (for reporting convenience)
         createdAtIST: { type: String },
         updatedAtIST: { type: String },
@@ -25,6 +29,11 @@ userSchema.pre('save', function (next) {
     } catch (e) {
         next(e);
     }
+});
+
+// Virtual: check if account is locked
+userSchema.virtual('isLocked').get(function () {
+    return !!(this.lockUntil && this.lockUntil > Date.now());
 });
 
 module.exports = mongoose.model('User', userSchema);

@@ -25,17 +25,69 @@ async function signup(req, res) {
     }
 }
 
-// Login: validate name and pin
+// Login: validate name and pin with lockout logic
 async function login(req, res) {
     try {
         const { name, pin } = req.body;
         if (!name || !pin) {
             return res.status(400).json({ message: 'Name and PIN are required' });
         }
-        const user = await User.findOne({ name: name.trim(), pin: String(pin) });
+
+        const user = await User.findOne({ name: name.trim() });
         if (!user) {
             return res.status(401).json({ message: 'Invalid credentials' });
         }
+
+        // Check if account is locked
+        if (user.isLocked) {
+            const lockUntilIST = new Date(user.lockUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+            return res.status(423).json({
+                message: 'Account locked due to too many failed attempts',
+                lockedUntil: user.lockUntil,
+                lockedUntilIST: lockUntilIST,
+            });
+        }
+
+        // Validate PIN
+        if (user.pin !== String(pin)) {
+            const now = new Date();
+            const twoMinutesAgo = new Date(now.getTime() - 2 * 60 * 1000);
+
+            // If last failed attempt was more than 2 minutes ago, reset counter
+            if (!user.lastFailedAttempt || user.lastFailedAttempt < twoMinutesAgo) {
+                user.failedAttempts = 1;
+            } else {
+                user.failedAttempts += 1;
+            }
+            user.lastFailedAttempt = now;
+
+            // Lock account after 5 failed attempts within 2 minutes
+            if (user.failedAttempts >= 5) {
+                user.lockUntil = new Date(now.getTime() + 24 * 60 * 60 * 1000); // 24 hours
+                await user.save();
+                const lockUntilIST = new Date(user.lockUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+                return res.status(423).json({
+                    message: 'Account locked due to too many failed attempts. Try again after 24 hours.',
+                    lockedUntil: user.lockUntil,
+                    lockedUntilIST: lockUntilIST,
+                    attemptsRemaining: 0,
+                    justLocked: true,
+                });
+            }
+
+            await user.save();
+            const attemptsRemaining = 5 - user.failedAttempts;
+            return res.status(401).json({
+                message: 'Invalid credentials',
+                attemptsRemaining,
+            });
+        }
+
+        // Successful login: reset failed attempts
+        user.failedAttempts = 0;
+        user.lastFailedAttempt = undefined;
+        await user.save();
+
         return res.json({ message: 'Login successful', user: { id: user._id, name: user.name, balance: user.balance } });
     } catch (err) {
         console.error('Login error', err);
